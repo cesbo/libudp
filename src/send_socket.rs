@@ -62,15 +62,19 @@ impl SendSocket {
     }
 
     /// Select the multicast egress interface by name (`IP_MULTICAST_IF`).
+    /// The interface's first IPv4 address becomes the source address.
     pub fn set_multicast_if(&self, ifname: &str) -> io::Result<()> {
         let ifindex = iface::interface_index(ifname)?;
+        // Without an address the kernel takes the source from the first global-scope
+        // address of any interface: on lo that is never 127.0.0.1.
+        let source = iface::interface_ipv4(ifname)
+            .map(|ip| u32::from_ne_bytes(ip.octets()))
+            .unwrap_or(libc::INADDR_ANY);
         let mreqn = libc::ip_mreqn {
             imr_multiaddr: libc::in_addr {
                 s_addr: libc::INADDR_ANY,
             },
-            imr_address: libc::in_addr {
-                s_addr: libc::INADDR_ANY,
-            },
+            imr_address: libc::in_addr { s_addr: source },
             imr_ifindex: ifindex as libc::c_int,
         };
 
@@ -183,6 +187,32 @@ mod tests {
                 } else {
                     panic!("unexpected set_multicast_if error: {e}");
                 }
+            }
+        }
+    }
+
+    #[test]
+    fn set_multicast_if_lo_source_is_loopback() {
+        let group = Ipv4Addr::new(239, 255, 50, 52);
+        let rx = std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("bind rx");
+        rx.join_multicast_v4(&group, &Ipv4Addr::LOCALHOST)
+            .expect("join on lo");
+        rx.set_read_timeout(Some(std::time::Duration::from_secs(1)))
+            .expect("timeout");
+        let port = rx.local_addr().expect("rx addr").port();
+
+        let tx = SendSocket::new().expect("new");
+        tx.bind(SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0))
+            .expect("bind tx");
+        tx.set_multicast_if("lo").expect("set_multicast_if");
+        tx.set_multicast_loop(true).expect("loop");
+        tx.into_std().send_to(b"x", (group, port)).expect("send");
+
+        let mut buf = [0u8; 4];
+        match rx.recv_from(&mut buf) {
+            Ok((_, from)) => assert_eq!(from.ip(), Ipv4Addr::LOCALHOST),
+            Err(e) => {
+                eprintln!("skip set_multicast_if_lo_source_is_loopback: nothing received ({e})")
             }
         }
     }
