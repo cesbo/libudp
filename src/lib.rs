@@ -1,7 +1,7 @@
 //! udp - a thin UDP socket builder.
 //!
 //! AF_INET UDP socket construction, multicast (ASM/SSM) membership and
-//! multicast egress selection, interface name resolution. [`RecvSocket`]
+//! multicast egress selection, interface resolution by name or IPv4 address. [`RecvSocket`]
 //! builds the receive socket and [`SendSocket`] configures egress;
 //! [`Membership`] carries a group membership and applies it to any socket fd.
 //! I/O is driven by the caller; this crate only builds and

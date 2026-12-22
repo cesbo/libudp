@@ -24,6 +24,8 @@ use socket2::{
     Type,
 };
 
+use crate::iface;
+
 /// A blocking AF_INET UDP receive socket.
 pub struct RecvSocket {
     inner: Socket,
@@ -75,8 +77,10 @@ impl RecvSocket {
         self.inner.nonblocking()
     }
 
-    /// Bind to a device by name (`SO_BINDTODEVICE`).
-    pub fn bind_device(&self, name: &str) -> io::Result<()> {
+    /// Bind to a device, given by name or by its IPv4 address
+    /// (`SO_BINDTODEVICE`).
+    pub fn bind_device(&self, iface: &str) -> io::Result<()> {
+        let name = iface::interface_name(iface)?;
         match self.inner.bind_device(Some(name.as_bytes())) {
             Ok(()) => Ok(()),
             Err(e) if e.raw_os_error() == Some(libc::EPERM) => Ok(()),
@@ -175,6 +179,14 @@ mod tests {
             sock.bind_device("lo").is_ok(),
             "bind_device should be Ok (EPERM tolerated)"
         );
+    }
+
+    #[test]
+    fn bind_device_by_address() {
+        let sock = RecvSocket::new().expect("new");
+        sock.bind_device("127.0.0.1").expect("address of lo");
+        let err = sock.bind_device("192.0.2.1").expect_err("foreign address");
+        assert_eq!(err.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

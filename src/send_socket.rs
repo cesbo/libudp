@@ -61,13 +61,14 @@ impl SendSocket {
         self.inner.set_broadcast(on)
     }
 
-    /// Select the multicast egress interface by name (`IP_MULTICAST_IF`).
-    /// The interface's first IPv4 address becomes the source address.
-    pub fn set_multicast_if(&self, ifname: &str) -> io::Result<()> {
-        let ifindex = iface::interface_index(ifname)?;
+    /// Select the multicast egress interface by name or by its IPv4 address
+    /// (`IP_MULTICAST_IF`). The source address is the given one, for a name the
+    /// interface's first IPv4 address.
+    pub fn set_multicast_if(&self, iface: &str) -> io::Result<()> {
+        let ifindex = iface::interface_index(iface)?;
         // Without an address the kernel takes the source from the first global-scope
         // address of any interface: on lo that is never 127.0.0.1.
-        let source = iface::interface_ipv4(ifname)
+        let source = iface::interface_ipv4(iface)
             .map(|ip| u32::from_ne_bytes(ip.octets()))
             .unwrap_or(libc::INADDR_ANY);
         let mreqn = libc::ip_mreqn {

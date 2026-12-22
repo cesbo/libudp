@@ -34,7 +34,7 @@ pub struct Membership {
 
 impl Membership {
     /// Describe a membership in `group` (ASM, or SSM when `source` is given),
-    /// optionally on a named interface.
+    /// optionally on an interface given by name or by its IPv4 address.
     pub fn new(
         group: SocketAddrV4,
         ifname: Option<&str>,
@@ -124,7 +124,7 @@ impl Membership {
 /// Renew a multicast membership directly on a borrowed fd.
 ///
 /// Builds a one-shot [`Membership`] from `group`/`ifname`/`source` - resolving
-/// the interface name on every call, so a recreated interface is picked up -
+/// the interface on every call, so a recreated interface is picked up -
 /// and re-issues the join. Returns an error if `group` is not a multicast
 /// address.
 pub fn renew_membership(
@@ -201,6 +201,13 @@ mod tests {
         let group = SocketAddrV4::new(Ipv4Addr::new(239, 255, 0, 1), 1234);
         let m = Membership::new(group, Some("no-such-if0"), None).expect("multicast group");
         assert_eq!(m.ifindex, 0);
+    }
+
+    #[test]
+    fn new_resolves_interface_address() {
+        let group = SocketAddrV4::new(Ipv4Addr::new(239, 255, 0, 1), 1234);
+        let m = Membership::new(group, Some("127.0.0.1"), None).expect("multicast group");
+        assert_eq!(m.ifindex, 1);
     }
 
     #[test]
